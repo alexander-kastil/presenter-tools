@@ -31,6 +31,7 @@ public sealed partial class Receiver : IDisposable
     private readonly DispatcherTimer _networkTimer;
     private string _network = string.Empty;
     private bool _wanted;
+    private string _launchedWith = string.Empty;
 
     public Receiver()
     {
@@ -48,7 +49,7 @@ public sealed partial class Receiver : IDisposable
         _networkTimer.Tick += (_, _) =>
         {
             _networkTimer.Stop();
-            if (_wanted && _process is not null && _network != NetworkSignature())
+            if (_wanted && _process is not null && !SharesAddress(_network, NetworkSignature()))
             {
                 Restart();
             }
@@ -97,6 +98,14 @@ public sealed partial class Receiver : IDisposable
         Start();
     }
 
+    public void RestartIfSettingsChanged()
+    {
+        if (string.Join('|', BuildArguments(AppSettings.LoadReceiver())) != _launchedWith)
+        {
+            Restart();
+        }
+    }
+
     private void Launch()
     {
         var exe = Path.Combine(EngineFolder, "uxplay.exe");
@@ -116,6 +125,7 @@ public sealed partial class Receiver : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
+        _launchedWith = string.Join('|', BuildArguments(settings));
         foreach (var arg in BuildArguments(settings))
         {
             info.ArgumentList.Add(arg);
@@ -124,6 +134,8 @@ public sealed partial class Receiver : IDisposable
         info.Environment["GST_PLUGIN_SYSTEM_PATH"] = Path.Combine(EngineFolder, "lib", "gstreamer-1.0");
         info.Environment["GST_PLUGIN_PATH"] = "";
         info.Environment["GST_PLUGIN_SCANNER"] = Path.Combine(EngineFolder, "libexec", "gstreamer-1.0", "gst-plugin-scanner.exe");
+        info.Environment["GIO_MODULE_DIR"] = Path.Combine(EngineFolder, "lib", "gio", "modules");
+        info.Environment["LANGUAGE"] = SystemLanguage();
         info.Environment["GST_REGISTRY"] = Path.Combine(AppSettings.DataFolder, "gst-registry.bin");
 
         lock (_logLock)
@@ -158,7 +170,7 @@ public sealed partial class Receiver : IDisposable
 
     private static List<string> BuildArguments(ReceiverSettings settings)
     {
-        var args = new List<string> { "-n", settings.Name, "-nh", "-nohold", "-reset", "0" };
+        var args = new List<string> { "-n", settings.Name, "-nh", "-nohold", "-reset", "0", "-hls" };
         args.AddRange(["-key", Path.Combine(AppSettings.DataFolder, "uxplay.pem")]);
         switch (settings.Access)
         {
@@ -183,6 +195,27 @@ public sealed partial class Receiver : IDisposable
             _networkTimer.Stop();
             _networkTimer.Start();
         });
+
+    internal static string SystemLanguage()
+    {
+        var name = System.Globalization.CultureInfo.CurrentUICulture.Name;
+        return string.IsNullOrEmpty(name) ? "en-US" : name;
+    }
+
+    internal static bool SharesAddress(string before, string after)
+    {
+        var old = before.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var now = after.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        return old.Length == 0 || old.Intersect(now).Any();
+    }
+
+    private void UpdateKeepAwake()
+    {
+        var active = State is ReceiverState.Starting or ReceiverState.Running && _process is not null;
+        NativeMethods.SetThreadExecutionState(active
+            ? NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED | NativeMethods.ES_DISPLAY_REQUIRED
+            : NativeMethods.ES_CONTINUOUS);
+    }
 
     private static string NetworkSignature() =>
         string.Join(';', NetworkInterface.GetAllNetworkInterfaces()
@@ -289,12 +322,14 @@ public sealed partial class Receiver : IDisposable
     {
         State = state;
         Error = error;
+        UpdateKeepAwake();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Dispose()
     {
         _wanted = false;
+        NativeMethods.SetThreadExecutionState(NativeMethods.ES_CONTINUOUS);
         NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
         _networkTimer.Stop();
         _restartTimer.Stop();

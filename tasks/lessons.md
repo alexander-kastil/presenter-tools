@@ -45,3 +45,21 @@
 **Pattern:** "When I click an item in the Library it disappears" was read as a window or focus bug, so the main thread read the Library, chrome, docking and tray code before starting the app once. One start and the Application event log named the cause: a 0-byte sidecar made `LibraryStore.LoadSidecar` throw an unhandled `JsonException` in the thumbnail pump, which closed the whole app.
 **Rule:** For a report that a window or the app disappears, start the app (or check that its process still runs) and read the `.NET Runtime` events in the Application log first; read code only along the stack. Sidecars are written temp-then-move and an unreadable one loads as empty (`LibraryThumbnailTests.Empty_sidecar_still_renders_the_shot`).
 **Replaces:** none
+
+## An AirPlay drop is read in uxplay.log before any code fix
+
+**Pattern:** "My iPhone is still disconnecting ... keep the connection for good" got two rounds of receiver fixes (network-change restart, settings-save restart, power request, httpd 60 s idle close) while `-reset 0` was already in. The log showed 17 "client may be offline" lines, then `raop_rtp_mirror->running is no longer true` with uxplay still running: the iPhone ended the session. The owner's next line named the cause: the phone's screen turned off.
+**Rule:** Read `uxplay.log` in `%LOCALAPPDATA%\PresenterTools` first. iOS stops Screen Mirroring when the iPhone locks and no receiver option changes that (Auto-Lock Never on the phone is the only fix). Video that must keep playing with the phone dark is AirPlay video (YouTube), which needs `-hls`, a `LANGUAGE` in the engine environment (UxPlay #642) and glib-networking's `libgiognutls.dll` staged in `engine/lib/gio/modules`.
+**Replaces:** none
+
+## A "not found" at a default path is searched before it reaches the owner
+
+**Pattern:** The Setup build failed with `MSYS2 not found at C:\msys64\usr\bin\bash.exe`; the delegate's "MSYS2 is missing" was relayed and the owner was asked whether to install it. It was at `C:\Program Files\msys64` ("it is already installed in Programm files ... do not waste my time").
+**Rule:** Search for a tool a build calls missing (`ls -d /c/msys64 "/c/Program Files/msys64"`, `where`) before relaying it; a delegate's absence claim is unverified until checked. The Setup build here passes `-p:MsysBash="C:\Program Files\msys64\usr\bin\bash.exe"`.
+**Replaces:** none
+
+## "Research deeply" inside a fix means investigate, then fix
+
+**Pattern:** Mid-fix, "Research deeply" was run as the deep-research skill: three researchers, a writer and a report file, then a question back. The owner: "nobody asked for a fucking report ... just make it work".
+**Rule:** In a task whose goal is a working fix, "research" or "research deeply" is investigation for that fix: findings go straight into the implementation brief and the reply is the fix; no report document, no research skill, no decision question the goal already answers.
+**Replaces:** none

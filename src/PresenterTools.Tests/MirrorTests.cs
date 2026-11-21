@@ -19,6 +19,16 @@ public class MirrorTests
         Mirror.DeviceOf(model).Should().Be(device);
     }
 
+    [Theory]
+    [InlineData("10.0.0.5", "10.0.0.5;192.168.1.2", true)]
+    [InlineData("10.0.0.5;192.168.1.2", "192.168.1.2", true)]
+    [InlineData("10.0.0.5", "192.168.1.2", false)]
+    [InlineData("", "192.168.1.2", true)]
+    public void A_network_change_restarts_the_engine_only_when_every_address_is_gone(string before, string after, bool keeps)
+    {
+        Receiver.SharesAddress(before, after).Should().Be(keeps);
+    }
+
     [Fact]
     public void Other_engine_lines_name_no_device()
     {

@@ -13,6 +13,7 @@ PLUGINS="coreelements app playback typefindfunctions autodetect videoconvertscal
 d3d11 d3d12 audioconvert audioresample audioparsers volume wasapi wasapi2 directsound jpeg imagefreeze
 debugutilsbad hls adaptivedemux2 soup isomp4 mpegtsdemux id3demux videorate level rtp pango videofilter"
 
+sed -i 's/int timeout_limit = 60;.*/int timeout_limit = 2147483647;/' "$UXPLAY/lib/httpd.c"
 rm -rf "$UXPLAY/build"
 mkdir -p "$UXPLAY/build/tmp"
 export TMP="$(cygpath -m "$UXPLAY/build/tmp")" TEMP="$(cygpath -m "$UXPLAY/build/tmp")" TMPDIR="$UXPLAY/build/tmp"
@@ -20,7 +21,8 @@ cmake -S "$UXPLAY" -B "$UXPLAY/build" -G Ninja
 ninja -C "$UXPLAY/build"
 
 rm -rf "$OUT"
-mkdir -p "$OUT/lib/gstreamer-1.0" "$OUT/libexec/gstreamer-1.0"
+mkdir -p "$OUT/lib/gstreamer-1.0" "$OUT/libexec/gstreamer-1.0" "$OUT/lib/gio/modules"
+cp "$PREFIX/lib/gio/modules/libgiognutls.dll" "$OUT/lib/gio/modules/"
 cp "$UXPLAY/build/uxplay.exe" "$OUT/"
 cp "$PREFIX/libexec/gstreamer-1.0/gst-plugin-scanner.exe" "$OUT/libexec/gstreamer-1.0/"
 for p in $PLUGINS; do

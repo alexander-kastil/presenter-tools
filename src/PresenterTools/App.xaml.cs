@@ -88,7 +88,7 @@ public partial class App : Application
         _status?.Refresh();
         if (_receiver is { State: not ReceiverState.Stopped })
         {
-            _receiver.Restart();
+            _receiver.RestartIfSettingsChanged();
         }
     }
 
