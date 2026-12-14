@@ -3,7 +3,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using PresenterTools.Shots;
 
 namespace PresenterTools;
 
@@ -194,15 +196,17 @@ public sealed class McpServer : IDisposable
         ["tools"] = new JsonArray
         {
             Tool("mirror_status", "Device, size, screen rectangle and name of the AirPlay mirror shown by Presenter Tools, or \"not mirrored\"."),
-            Tool("mirror_capture", "The AirPlay mirror picture as a PNG image; an error when nothing is mirrored.")
+            Tool("mirror_capture", "The AirPlay mirror picture as a PNG image; an error when nothing is mirrored."),
+            Tool("library_shots", "The newest screenshots of the Presenter Tools library, newest first, each as a text line (id, capture time, file path, pixel size) followed by its image as the library shows it, annotations, crop and resize applied.",
+                new JsonObject { ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["default"] = 3, ["description"] = "How many of the newest shots to return." } })
         }
     };
 
-    private static JsonObject Tool(string name, string description) => new()
+    private static JsonObject Tool(string name, string description, JsonObject? properties = null) => new()
     {
         ["name"] = name,
         ["description"] = description,
-        ["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() },
+        ["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = properties ?? new JsonObject() },
         ["annotations"] = new JsonObject { ["readOnlyHint"] = true }
     };
 
@@ -222,8 +226,62 @@ public sealed class McpServer : IDisposable
                         ["content"] = new JsonArray(new JsonObject { ["type"] = "image", ["data"] = Convert.ToBase64String(png), ["mimeType"] = "image/png" }),
                         ["isError"] = false
                     };
+            case "library_shots":
+                var count = parameters?["arguments"]?["count"] is { } asked && asked.GetValueKind() == System.Text.Json.JsonValueKind.Number ? asked.GetValue<int>() : 3;
+                return count < 1
+                    ? Text("count must be at least 1", isError: true)
+                    : await _dispatcher.InvokeAsync(() => LibraryShots(count));
             default:
                 return Text("unknown tool", isError: true);
+        }
+    }
+
+    private static JsonObject LibraryShots(int count)
+    {
+        var content = new JsonArray();
+        foreach (var entry in LibraryStore.List())
+        {
+            if (content.Count / 2 >= count)
+            {
+                break;
+            }
+            if (ShotImage(entry) is not var (png, width, height))
+            {
+                continue;
+            }
+            content.Add(new JsonObject { ["type"] = "text", ["text"] = $"id={entry.Id} captured={entry.Time:s} file={entry.PngPath} size={width}x{height}" });
+            content.Add(new JsonObject { ["type"] = "image", ["data"] = Convert.ToBase64String(png), ["mimeType"] = "image/png" });
+        }
+        return content.Count == 0 ? Text("library is empty", isError: false) : new JsonObject { ["content"] = content, ["isError"] = false };
+    }
+
+    private static (byte[] Png, int Width, int Height)? ShotImage(CaptureEntry entry)
+    {
+        try
+        {
+            var sidecar = LibraryStore.LoadSidecar(entry);
+            if (sidecar.Annotations.Count == 0 && sidecar.Crop is null && sidecar.Size is null)
+            {
+                byte[] bytes;
+                using (var file = new FileStream(entry.PngPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var memory = new MemoryStream())
+                {
+                    file.CopyTo(memory);
+                    bytes = memory.ToArray();
+                }
+                var frame = BitmapFrame.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+                return (bytes, frame.PixelWidth, frame.PixelHeight);
+            }
+            var image = LibraryWindow.Render(entry, int.MaxValue, int.MaxValue);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var stream = new MemoryStream();
+            encoder.Save(stream);
+            return (stream.ToArray(), image.PixelWidth, image.PixelHeight);
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

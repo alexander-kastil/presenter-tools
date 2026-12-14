@@ -20,7 +20,7 @@ certs/                     public code-signing certificate
 setup.ps1                  trusts that certificate (elevated, once)
 sign-release.ps1           signs the CI-built MSI and uploads it to the GitHub Release
 .github/workflows/         release.yml
-tasks/                     lessons.md
+.tasks/                     lessons.md
 ```
 
 ## Where the detail lives
@@ -30,7 +30,7 @@ tasks/                     lessons.md
 | .NET, WPF and WiX, git history | `~/.claude/skills/` dotnet, git-history-ops |
 | Desktop app, tests, lifecycle, tray, settings, installer, release | `.claude/rules/desktop.md` |
 | Features as the user sees them | `readme.md`, `docs/*.md` |
-| Corrections | `tasks/lessons.md` |
+| Corrections | `.tasks/lessons.md` |
 
 ## Harness
 
@@ -53,7 +53,7 @@ Orchestration runs in the installed plugins and the house rules in `~/.claude/CL
 
 ## Working Method
 
-- **Plan first** for anything non-trivial (3+ steps or an architectural decision): write it to `tasks/todo.md`, check in, then track progress there.
+- **Plan first** for anything non-trivial (3+ steps or an architectural decision): write it to `.tasks/todo.md`, check in, then track progress there.
 - **Verify before reporting done.** Run the check, show the command and its output. A claim is not a receipt.
-- **Review `tasks/lessons.md`** at session start; `claude-learn-audit`'s `instruction-audit` gate prunes it and this file.
+- **Review `.tasks/lessons.md`** at session start; `claude-learn-audit`'s `instruction-audit` gate prunes it and this file.
 - **Simplicity first**: minimal diff, root causes over patches, no rewrite to fix a typo.

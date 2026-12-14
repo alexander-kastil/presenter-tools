@@ -293,14 +293,15 @@ internal sealed class LibraryWindow : Window
     internal static BitmapSource Render(CaptureEntry entry, double maxWidth, double maxHeight)
     {
         var sidecar = LibraryStore.LoadSidecar(entry);
-        if (sidecar.Annotations.Count == 0 && sidecar.Crop is null)
+        if (sidecar.Annotations.Count == 0 && sidecar.Crop is null && sidecar.Size is null)
         {
             return LibraryStore.LoadImage(entry, (int)maxWidth);
         }
 
         var canvas = Annotations.Compose(LibraryStore.LoadImage(entry), sidecar.Annotations);
         var area = sidecar.Crop is { } c ? new Rect(c.X, c.Y, c.W, c.H) : new Rect(0, 0, canvas.Width, canvas.Height);
-        var scale = Math.Min(1, Math.Min(maxWidth / area.Width, maxHeight / area.Height));
-        return Annotations.Render(canvas, Math.Max(1, (int)(area.Width * scale)), Math.Max(1, (int)(area.Height * scale)), sidecar.Crop is null ? null : area);
+        var (outWidth, outHeight) = ImageResize.Output(sidecar.Size, area.Width, area.Height);
+        var scale = Math.Min(1, Math.Min(maxWidth / outWidth, maxHeight / outHeight));
+        return Annotations.Render(canvas, Math.Max(1, (int)(outWidth * scale)), Math.Max(1, (int)(outHeight * scale)), sidecar.Crop is null ? null : area);
     }
 }

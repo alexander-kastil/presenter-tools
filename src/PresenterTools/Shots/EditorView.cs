@@ -32,14 +32,15 @@ internal sealed class EditorView : UserControl
     bool panning;
     Point panStart;
     Point panOrigin;
-    readonly Stack<(List<Annotation> Items, CropRect? Crop)> history = [];
-    readonly Stack<(List<Annotation> Items, CropRect? Crop)> redone = [];
+    readonly Stack<(List<Annotation> Items, CropRect? Crop, OutputSize? Size)> history = [];
+    readonly Stack<(List<Annotation> Items, CropRect? Crop, OutputSize? Size)> redone = [];
     CaptureEntry? entry;
     BitmapSource image = null!;
     Canvas canvas = null!;
     Grid layer = null!;
     List<Annotation> items = [];
     CropRect? crop;
+    OutputSize? size;
     bool dirty;
     Window? hooked;
     Tool tool = Tool.Pen;
@@ -136,6 +137,7 @@ internal sealed class EditorView : UserControl
         {
             items = [];
             crop = null;
+            size = null;
             viewport.Width = 0;
             viewport.Height = 0;
             return;
@@ -145,6 +147,7 @@ internal sealed class EditorView : UserControl
         var sidecar = LibraryStore.LoadSidecar(next);
         items = sidecar.Annotations;
         crop = sidecar.Crop;
+        size = sidecar.Size;
         canvas = Annotations.Compose(image, items);
         canvas.MouseLeftButtonDown += OnDown;
         canvas.MouseMove += OnMove;
@@ -165,7 +168,7 @@ internal sealed class EditorView : UserControl
             return;
         }
 
-        LibraryStore.SaveSidecar(entry, new Sidecar(items, crop));
+        LibraryStore.SaveSidecar(entry, new Sidecar(items, crop, size));
         dirty = false;
     }
 
@@ -217,7 +220,10 @@ internal sealed class EditorView : UserControl
         var actions = new UniformGrid { Columns = 4 };
         actions.Children.Add(ActionButton("", "Undo", Undo));
         actions.Children.Add(ActionButton("", "Redo", Redo));
-        actions.Children.Add(ActionButton("", "Save", Save));
+        actions.Children.Add(ActionButton("\ue74e", "Save", Save));
+        var resize = ActionButton("\ue740", "Resize", () => { });
+        resize.Click += (_, _) => OpenResize(resize);
+        actions.Children.Add(resize);
         panel.Children.Add(actions);
         return panel;
     }
@@ -513,6 +519,7 @@ internal sealed class EditorView : UserControl
         {
             Push();
             crop = target;
+            size = null;
         }
 
         ApplyCrop();
@@ -627,7 +634,7 @@ internal sealed class EditorView : UserControl
     void Push()
     {
         dirty = true;
-        history.Push((items.ToList(), crop));
+        history.Push((items.ToList(), crop, size));
         redone.Clear();
     }
 
@@ -646,7 +653,7 @@ internal sealed class EditorView : UserControl
             return;
         }
 
-        redone.Push((items.ToList(), crop));
+        redone.Push((items.ToList(), crop, size));
         Restore(history.Pop());
     }
 
@@ -658,13 +665,13 @@ internal sealed class EditorView : UserControl
             return;
         }
 
-        history.Push((items.ToList(), crop));
+        history.Push((items.ToList(), crop, size));
         Restore(redone.Pop());
     }
 
-    void Restore((List<Annotation> Items, CropRect? Crop) state)
+    void Restore((List<Annotation> Items, CropRect? Crop, OutputSize? Size) state)
     {
-        (items, crop) = state;
+        (items, crop, size) = state;
         dirty = true;
         selected = -1;
         Annotations.Rebuild(canvas, items);
@@ -1037,7 +1044,29 @@ internal sealed class EditorView : UserControl
     {
         Finish();
         var r = Visible;
-        return Annotations.Render(canvas, (int)r.Width, (int)r.Height, crop is null ? null : r);
+        var (width, height) = ImageResize.Output(size, r.Width, r.Height);
+        return Annotations.Render(canvas, width, height, crop is null ? null : r);
+    }
+
+    void OpenResize(FrameworkElement anchor)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        Finish();
+        var r = Visible;
+        ResizePopup.Show(anchor, (int)Math.Round(r.Width), (int)Math.Round(r.Height), size, next =>
+        {
+            if (Equals(next, size))
+            {
+                return;
+            }
+
+            Push();
+            size = next;
+        });
     }
 
     void Copy()

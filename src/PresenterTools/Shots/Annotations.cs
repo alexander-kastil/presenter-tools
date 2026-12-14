@@ -17,7 +17,7 @@ internal enum ShapeKind { Rectangle, RoundedRectangle, Ellipse, Polygon }
 
 internal sealed record CropRect(double X, double Y, double W, double H);
 
-internal sealed record Sidecar(List<Annotation> Annotations, CropRect? Crop = null);
+internal sealed record Sidecar(List<Annotation> Annotations, CropRect? Crop = null, OutputSize? Size = null);
 
 internal static class Annotations
 {
